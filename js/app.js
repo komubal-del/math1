@@ -20,7 +20,11 @@ const app = {
   state: load(), user: currentUser(),
   quick: [], topic: null, // 지금 화면에서만 쓰는 빠른 메뉴와 주제. 화면이 바뀌면 비운다
   save() {
-    try { save(app.state); } catch { alert('기록을 저장하지 못했어요. 아빠에게 알려 주세요.'); }
+    try { save(app.state); } catch {
+      // 저장 공간이 모자라면 손으로 쓴 풀이부터 비우고 다시 저장한다
+      app.state.attempts.forEach((a) => { delete a.ink; });
+      try { save(app.state); return; } catch { /* 아래에서 알린다 */ }
+      alert('기록을 저장하지 못했어요. 아빠에게 알려 주세요.'); }
   },
   login(u) { setUser(u); app.user = u; app.go(MENU[u][0][0], true); if (u === 'kid') toast(`${USERS.kid}, 반가워요!`); },
   logout() { setUser(null); app.user = null; app.go('login'); },
@@ -75,5 +79,16 @@ window.addEventListener('popstate', (e) => {
 });
 // 다른 탭에서 바뀐 기록을 덮어쓰지 않도록 다시 읽는다
 window.addEventListener('storage', () => { app.state = load(); app.user = currentUser(); app.render(); });
+// 공부한 시간: 배우는 화면이 보이고 최근 3분 안에 만졌거나 영상이 나올 때만 센다
+let touched = Date.now();
+for (const t of ['pointerdown', 'pointermove', 'keydown', 'scroll']) window.addEventListener(t, () => { touched = Date.now(); }, { passive: true });
+setInterval(() => {
+  const v = document.body.dataset.view; const s = app.state; const day = ymd();
+  if (app.user !== 'kid' || document.hidden || !['learn', 'lesson', 'diagnosis'].includes(v)) return;
+  if (Date.now() - touched > 180000 && !$('.player.playing')) return;
+  const d = s.days[day] ??= {}; d.sec = (d.sec || 0) + 10;
+  if (v === 'learn' && !s.extra && s.session?.date === day) s.session.sec = (s.session.sec || 0) + 10;
+  app.save();
+}, 10000);
 navigator.storage?.persist?.().catch(() => {});
 app.render();

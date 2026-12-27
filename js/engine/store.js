@@ -2,7 +2,7 @@ const KEY = 'math1.v1';
 export const initial = () => ({
   version: 1, settings: { minutes: 60, v: 2 }, diag: null, diagDone: false,
   topics: {}, reviews: {}, attempts: [], days: {}, session: null,
-  lessons: {}, finals: {}, asks: [], extra: null, openTopic: null,
+  backupAt: null, lessons: {}, finals: {}, asks: [], extra: null, openTopic: null,
 });
 const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
 export function validate(d) {

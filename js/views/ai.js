@@ -1,4 +1,5 @@
 import { copy } from '../ask.js';
+import { fitInk } from '../ink.js';
 import { $, $$, esc } from '../ui.js';
 
 // 챗GPT에 넘기는 창. 글로 복사하거나, 내용과 부탁이 한 화면에 담긴 캡처 화면을 띄운다.
@@ -31,7 +32,7 @@ export function openAI({ title, asks, build, card, ownLabel = '내 질문을 직
   $('#shot', d).onclick = () => {
     $('.capcard', d).innerHTML = card();
     $('.capask p', d).textContent = `나는 중1 수학을 혼자 배우고 있어. ${own.value.trim()} ${short ? short(asks[i].ask) : asks[i].ask}`.replace(/\s+/g, ' ');
-    mode(true); d.scrollTop = 0; used();
+    mode(true); fitInk($('.capcard', d), innerHeight * 0.45); d.scrollTop = 0; used();
   };
   $('#back', d).onclick = () => mode(false);
   $('#close', d).onclick = () => d.close();

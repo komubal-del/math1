@@ -3,14 +3,23 @@ import { exportText, importText, initial } from '../engine/store.js';
 import { ymd } from '../engine/scheduler.js';
 import { emptyTopic } from '../engine/mastery.js';
 import { toast } from '../shell.js';
-import { $ } from '../ui.js';
+import { $, dateText } from '../ui.js';
+
+// 아이패드는 공유 창에서 '파일에 저장'을 고르게 하고, 나머지는 바로 내려받는다
+export async function backup(app) {
+  const name = `math-backup-${ymd()}.json`; const file = new File([exportText(app.state)], name, { type: 'application/json' });
+  if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); } catch { toast('백업을 저장하지 않았어요.'); return; }
+  } else { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+  app.state.backupAt = ymd(); app.save(); app.render(); toast('백업했어요.');
+}
 
 export default function settings(root, app) {
   const s = app.state;
   root.innerHTML = `<h1 class="page">설정</h1><div class="parent">
-  <section class="card"><h2>하루 분량</h2><label for="min">하루에 공부할 시간</label> <select id="min">${[15, 20, 30, 45, 60].map((m) => `<option ${m === s.settings.minutes ? 'selected' : ''} value="${m}">약 ${m}분</option>`).join('')}</select><p class="tip gap">다음에 새로 만드는 할 일부터 적용돼요.</p></section>
+  <section class="card"><h2>하루 분량</h2><label for="min">하루에 공부할 시간</label> <select id="min">${[15, 20, 30, 45, 60].map((m) => `<option ${m === s.settings.minutes ? 'selected' : ''} value="${m}">약 ${m}분</option>`).join('')}</select><p class="tip gap">영상 보기와 틀린 문제 다시 풀기까지 합친 시간이에요. 문제 수는 푸는 속도에 맞춰 저절로 조절돼요. 다음 날 할 일부터 적용돼요.</p></section>
   <section class="card"><h2>태블릿에 앱처럼 설치하기</h2><p>브라우저 메뉴에서 <b>홈 화면에 추가</b>를 누르고, 앞으로는 그 아이콘으로 들어오세요.</p><p class="tip">아이패드는 브라우저와 홈 화면 앱의 기록이 따로예요. 먼저 설치한 다음 아이콘으로 열어 시작하세요.</p></section>
-  <section class="card"><h2>기록 백업</h2><p>기록은 이 기기의 이 브라우저에만 있어요. 브라우저 데이터를 지우면 사라지니 일주일에 한 번 백업해 주세요.</p>
+  <section class="card"><h2>기록 백업</h2><p>기록은 이 기기의 이 브라우저에만 있어요. 브라우저 데이터를 지우면 사라지니 일주일에 한 번 백업해 주세요. <b>${s.backupAt ? `마지막 백업 ${dateText(s.backupAt)}` : '아직 백업한 적이 없어요.'}</b></p>
     <div class="row"><button id="out">백업 파일 저장</button><label class="btn">백업 불러오기<input type="file" id="in" accept="application/json,.json"></label></div><p id="msg" aria-live="polite"></p></section>
   <section class="card"><h2>다시 시작하기</h2><p><button id="fresh">주제만 처음부터 배우기</button><br><span class="tip">틀린 문제와 공부 기록은 그대로 두고, 주제 상태만 처음으로 돌려요.</span></p>
     <p><button id="wipe" class="danger">모든 기록 지우기</button><br><span class="tip">공부한 날, 틀린 문제까지 모두 지우고 첫 화면부터 시작해요. 되돌릴 수 없어요.</span></p></section></div>`;
@@ -23,10 +32,7 @@ export default function settings(root, app) {
     if (!confirm('공부한 기록을 모두 지울까요? 되돌릴 수 없어요.')) return;
     app.state = initial(); app.save(); app.render(); toast('모든 기록을 지웠어요.');
   };
-  $('#out', root).onclick = () => {
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([exportText(s)], { type: 'application/json' }));
-    a.download = `math-backup-${ymd()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  };
+  $('#out', root).onclick = () => backup(app);
   $('#in', root).onchange = async (e) => {
     try {
       const next = importText(await e.target.files[0].text());

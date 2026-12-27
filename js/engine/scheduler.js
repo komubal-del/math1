@@ -1,7 +1,7 @@
 import { makeRng, newSeed } from './rng.js';
 import { emptyTopic, isDone } from './mastery.js';
 
-export const STEPS = [1, 3, 7, 14];
+export const STEPS = [1, 4, 10];
 export const ymd = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const addDays = (s, n) => { const [y, m, d] = s.split('-').map(Number); return ymd(new Date(y, m - 1, d + n)); };
@@ -10,7 +10,8 @@ export const addDays = (s, n) => { const [y, m, d] = s.split('-').map(Number); r
 export function updateReview(reviews, { gen, topic, clean }, today) {
   const out = { ...reviews };
   const cur = out[gen];
-  if (!clean) out[gen] = { gen, topic, stage: 0, due: addDays(today, STEPS[0]) };
+  // 틀리면 내일 다시. 전에 쌓은 단계는 한 칸만 내려서 복습이 끝없이 쌓이지 않게 한다
+  if (!clean) out[gen] = { gen, topic, stage: Math.max(0, (cur?.stage || 0) - 1), due: addDays(today, STEPS[0]) };
   else if (cur && cur.due <= today) {
     const stage = cur.stage + 1;
     if (stage >= STEPS.length) delete out[gen];
@@ -21,12 +22,40 @@ export function updateReview(reviews, { gen, topic, clean }, today) {
 export const dueReviews = (reviews, today) =>
   Object.values(reviews).filter((r) => r.due <= today).sort((a, b) => a.due.localeCompare(b.due));
 
-export const currentTopic = (topics, states) => topics.find((t) => !isDone(states[t.id]));
+// 지금 배울 주제. 오래 막혀 잠시 미뤄 둔 주제(park)는 그날이 올 때까지 건너뛴다
+export const currentTopic = (topics, states, today = ymd()) => {
+  const open = topics.filter((t) => !isDone(states[t.id]));
+  return open.find((t) => !(states[t.id]?.park > today)) || open[0];
+};
+export const PARK_AFTER = 4; // 이만큼 공부하고도 못 익혔으면 5일째에는 다음 주제로
+export const PARK_DAYS = 7;
 
-const MIN_PER_Q = 2;
+// 하루 시간을 나눈다: 틀린 문제를 다시 푸는 시간까지 합쳐 minutes에 맞춘다
+export function plan(minutes, hasLesson, perQ = 2) {
+  const again = minutes * (hasLesson ? 1 / 6 : 1 / 4); const lesson = hasLesson ? minutes / 3 : 0;
+  return { total: Math.max(5, Math.floor((minutes - lesson - again) / perQ)), retry: Math.max(2, Math.floor(again / perQ)) };
+}
+// 최근에 한 문제를 푸는 데 걸린 시간(분). 기록이 적으면 2분으로 본다
+export function pace(attempts) {
+  const l = attempts.filter((a) => !a.diag && a.sec > 0).slice(-120); if (l.length < 40) return 2;
+  return Math.min(3, Math.max(1.5, l.reduce((x, a) => x + Math.min(300, a.sec) + 15, 0) / l.length / 60));
+}
+// 오늘 할 일을 만들고, 같은 주제에 며칠째인지 센다
+export function startDay(s, { topics, units, today, seed }) {
+  let cur = currentTopic(topics, s.topics, today); const final = finalUnitOf(units, s);
+  if (cur && !final) {
+    const t = s.topics[cur.id] ||= emptyTopic();
+    if ((t.tried || 0) >= PARK_AFTER) { t.park = addDays(today, PARK_DAYS); t.tried = 0; cur = currentTopic(topics, s.topics, today); }
+    const c = s.topics[cur.id] ||= emptyTopic(); c.tried = (c.tried || 0) + 1;
+  }
+  s.session = buildSession({ topics, states: s.topics, reviews: s.reviews, minutes: s.settings.minutes, perQ: pace(s.attempts), today, final, ...(seed ? { seed } : {}) });
+  return s.session;
+}
+
 // 오늘 할 일 만들기. 항목: {type:'concept',topic} | {type:'q',part,gen,seed}
-export function buildSession({ topics, states, reviews, minutes, today, final = null, seed = newSeed }) {
-  const total = Math.max(5, Math.round(minutes / MIN_PER_Q));
+export function buildSession({ topics, states, reviews, minutes, today, final = null, perQ = 2, seed = newSeed }) {
+  const cur = currentTopic(topics, states, today); const fresh = !!cur && !states[cur.id]?.concept;
+  const { total, retry } = plan(minutes, fresh, perQ);
   const items = [];
   // 같은 날 똑같은 문제가 되풀이되지 않게 숫자를 다시 뽑는다
   const seen = new Set();
@@ -43,7 +72,9 @@ export function buildSession({ topics, states, reviews, minutes, today, final = 
   const count = () => items.filter((i) => i.type === 'q').length;
   const byId = Object.fromEntries(topics.flatMap((t) => [...t.gens, ...(t.finals || [])].map((g) => [g.id, [t, g]])));
 
-  for (const r of dueReviews(reviews, today).slice(0, Math.floor(total / 3))) {
+  // 복습이 밀린 만큼 비중을 늘린다
+  const due = dueReviews(reviews, today); const share = due.length > 30 ? 0.6 : due.length > 12 ? 0.5 : 1 / 3;
+  if (!final) for (const r of due.slice(0, Math.floor(total * share))) {
     if (byId[r.gen]) items.push(q('복습', ...byId[r.gen]));
   }
   // 같은 유형이 연달아 나오지 않게 돌아가며 고른다
@@ -54,16 +85,14 @@ export function buildSession({ topics, states, reviews, minutes, today, final = 
     used[k] = (used[k] ?? seed() % list.length) + 1;
     return list[used[k] % list.length];
   };
-  const cur = currentTopic(topics, states);
   if (final) {
     items.push(...finalItems(final, seed));
-    return { date: today, items, index: 0, finished: false, final: final.id };
+    return { date: today, items, index: 0, finished: false, final: final.id, minutes, retry: FINAL_COUNT };
   }
   if (cur) {
     const st = states[cur.id] || emptyTopic();
     if (!st.concept) items.push({ type: 'concept', topic: cur.id });
-    // 새 주제는 영상과 설명을 보는 시간만큼 문제를 줄인다
-    const n = Math.max(3, total - count() - 2 - (st.concept ? 0 : Math.floor(total / 3)));
+    const n = Math.max(3, total - count() - 2);
     const easy = st.concept ? Math.min(2, Math.floor(n / 3)) : Math.min(5, Math.ceil(n / 3));
     const hard = Math.floor(n / 4);
     for (let i = 0; i < n; i++) {
@@ -78,7 +107,7 @@ export function buildSession({ topics, states, reviews, minutes, today, final = 
     const off = seed() % from.length;
     for (let i = 0; i < n; i++) items.push(q('심화', from[(i + off) % from.length], take(from[(i + off) % from.length], 3)));
   }
-  return { date: today, items, index: 0, finished: false };
+  return { date: today, items, index: 0, finished: false, minutes, retry };
 }
 
 // 주제 하나를 골라 푸는 짧은 묶음
