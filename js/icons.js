@@ -1,0 +1,13 @@
+const P = {
+  today: 'M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z',
+  units: 'M5 5h6v6H5zM13 5h6v6h-6zM5 13h6v6H5zM13 13h6v6h-6z',
+  wrong: 'M4 12a8 8 0 1 0 2.6-5.9M4 4v4h4',
+  notes: 'M6 4h11a1 1 0 0 1 1 1v15H7a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1zM5 18a2 2 0 0 1 2-2h11M9 8h5',
+  quick: 'M12 5v14M5 12h14',
+  parent: 'M5 20V11M12 20V4M19 20v-6',
+  settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
+  back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', close: 'M6 6l12 12M18 6 6 18',
+  ai: 'M5 5h14v10H11l-4 4v-4H5z', play: 'M8 5l11 7-11 7z', later: 'M5 6l7 6-7 6zM13 6l7 6-7 6z',
+  past: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 20c1-4 4-5 7-5s6 1 7 5', check: 'M5 13l4 4L19 7',
+};
+export const icon = (n) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
