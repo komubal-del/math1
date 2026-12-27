@@ -2,12 +2,12 @@ const KEY = 'math1.v1';
 export const initial = () => ({
   version: 1, settings: { minutes: 60, v: 2 }, diag: null, diagDone: false,
   topics: {}, reviews: {}, attempts: [], days: {}, session: null,
-  backupAt: null, lessons: {}, finals: {}, asks: [], extra: null, openTopic: null,
+  backupAt: null, lessons: {}, finals: {}, asks: [], extra: null, openTopic: null, gifts: {},
 });
 const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
 export function validate(d) {
   return isObj(d) && d.version === 1 && isObj(d.settings) && isObj(d.topics) && isObj(d.reviews)
-    && isObj(d.days) && (d.lessons === undefined || isObj(d.lessons)) && (d.asks === undefined || Array.isArray(d.asks)) && Array.isArray(d.attempts);
+    && isObj(d.days) && (d.lessons === undefined || isObj(d.lessons)) && (d.asks === undefined || Array.isArray(d.asks)) && (d.gifts === undefined || isObj(d.gifts)) && Array.isArray(d.attempts);
 }
 // 하루 분량 기본값을 30분에서 60분으로 바꿨다. 아직 고르지 않은 기록만 올린다
 const upgrade = (d) => (d.settings.v === 2 ? d : { ...d, settings: { ...d.settings, v: 2, minutes: d.settings.minutes === 30 ? 60 : d.settings.minutes }, session: d.session?.index === 0 ? null : d.session });

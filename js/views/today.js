@@ -44,7 +44,7 @@ export default function today(root, app) {
   const stuck = topic && s.topics[topic.id]?.concept && s.topics[topic.id].tried >= 3 && !isDone(s.topics[topic.id]);
   const page = topic && s.lessons[topic.id]?.page; const show = topic || cur; const m = typeState(s); const all = unit.topics.flatMap((t) => t.gens); const got = all.filter((g) => m[g.id] === 'ok').length;
   const fig = !ses.finished && topic ? topic.lesson.pages[0].visual : ''; app.unit(unit.no);
-  const stepRow = `<div class="steps3">${steps.map((x, i) => `<span class="${i === now ? 'now' : x.done === x.total ? 'done' : ''}" title="${x.about}">${x.done === x.total ? icon('check') : ''}<b>${x.name}</b> ${x.name === '배우기' ? '' : x.done && x.done < x.total ? `${x.done}/${x.total}` : x.total}</span>`).join('')}${ses.retry ? `<span title="오늘 틀린 문제 다시 풀기"><b>다시</b> 최대 ${ses.retry}</span>` : ''}</div>`;
+  const stepRow = `<div class="steps3">${steps.map((x, i) => `<span class="${i === now ? 'now' : x.done === x.total ? 'done' : ''}" title="${x.about}">${x.done === x.total ? icon('check') : ''}<b>${x.name}</b>${i === now ? '<em>현재</em>' : ''} ${x.name === '배우기' ? '' : x.done && x.done < x.total ? `${x.done}/${x.total}` : x.total}</span>`).join('')}${ses.retry ? `<span title="오늘 틀린 문제 다시 풀기"><b>다시</b> 최대 ${ses.retry}</span>` : ''}</div>`;
   root.innerHTML = `<div class="home"><section class="hero">
     <p class="eyebrow">${dateText(day)} · 중1 수학 ${esc(unit.label)}</p>
     <h1>${ses.finished ? '오늘 할 일을 마쳤어요' : topic ? esc(topic.title) : finalUnit ? `${esc(finalUnit.label)} 심화` : '아는 주제를 더 깊게'}</h1>

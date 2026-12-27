@@ -39,7 +39,7 @@ export function renderLesson(root, app, topic, signal, onDone, doneLabel) {
     if (!lastPage) { move(pos.page + 1); return; }
     finish();
   };
-  const aiCard = (label) => `<aside class="aicard"><div><b>챗GPT와 더 알아보기</b><span>${esc(label)}</span></div><button id="ai">프롬프트 · 캡처</button></aside>`;
+  const aiCard = (label) => `<aside class="aicard"><div><b>챗GPT와 더 알아보기</b><span>${esc(label)}</span></div><button id="ai">질문하기</button></aside>`;
 
   if (p.kind === 'video') {
     body.innerHTML = `<div id="video"></div><p>${esc(topic.lesson.goal)} <span class="tip">(${videoLength(topic.id)})</span></p><a class="ebs" href="${topic.ebsLink.url}" target="_blank" rel="noopener">${esc(topic.ebsLink.label)} 보러 가기</a>`;
@@ -47,6 +47,8 @@ export function renderLesson(root, app, topic, signal, onDone, doneLabel) {
   } else if (p.kind === 'explain') {
     body.innerHTML = `<div class="two"><div>${p.lines.map((l) => `<p>${fmt(l)}</p>`).join('')}</div>${p.visual}</div>
       <section class="check"><h2>바로 확인</h2><p>${fmt(p.check.q)}</p><div class="opts">${p.check.options.map((o, i) => `<button data-o="${i}">${fmt(o)}</button>`).join('')}</div><div id="why" aria-live="polite"></div></section>${aiCard(p.ai.label)}`;
+    // 핵심 말 두 곳에만 형광펜. 수식이 섞인 말은 분수선과 부호를 가리지 않게 뺀다
+    $$('.two strong', body).filter((x) => !x.children.length && /^[가-힣\s]+$/.test(x.textContent)).slice(0, 2).forEach((x) => x.classList.add('mark'));
     const right = () => { pos.passed = { ...pos.passed, [pos.page]: true }; app.save(); block(''); };
     block(pos.passed?.[pos.page] ? '' : '아래 ‘바로 확인’을 풀면 넘어가요');
     $$('[data-o]', root).forEach((b) => { b.onclick = () => {
@@ -63,7 +65,7 @@ export function renderLesson(root, app, topic, signal, onDone, doneLabel) {
     }; });
     $('#ai', root).onclick = () => openAI({ title: '챗GPT와 더 알아보기', asks: [p.ai, ...MORE], placeholder: '예: 두 번째 문장이 이해가 안 돼',
       build: ({ ask, own }) => learnPrompt({ topic: `${topic.unit} - ${topic.title}`, page: p.title, lines: p.lines, ask, own }),
-      card: () => `<h2>${esc(p.title)}</h2>${p.lines.map((l) => `<p>${fmt(l)}</p>`).join('')}${p.visual}`, onUse: () => app.logAsk(`${topic.title} - ${p.title}`) });
+      card: () => `<h2>${esc(p.title)}</h2>${p.lines.map((l) => `<p>${fmt(l)}</p>`).join('')}${p.visual}`, onHelp: () => app.logAsk(`${topic.title} - ${p.title}`) });
   } else if (p.kind === 'example') {
     let n = 0;
     body.innerHTML = `<p class="exq">${fmt(p.q)}</p><p class="tip">머릿속으로 먼저 풀어 보고, 한 줄씩 열어서 맞춰 보세요.</p><ol id="steps" class="steps"></ol><button id="step">첫 줄 보기</button>${aiCard('이 풀이의 한 줄이 이해되지 않을 때')}`;
@@ -74,18 +76,18 @@ export function renderLesson(root, app, topic, signal, onDone, doneLabel) {
       if (n >= p.steps.length) { $('#step', root).remove(); block(''); } else $('#step', root).textContent = '다음 줄 보기';
     };
     $('#step', root).onclick = show;
-    const lines = [p.q, ...p.steps.map(([a], i) => `${i + 1}. ${a}`)];
-    $('#ai', root).onclick = () => openAI({ title: '풀이 물어보기', asks: [{ label: '한 줄씩 설명', ask: '이 풀이를 한 줄씩 왜 그렇게 하는지 설명해 줘. 한 줄이 끝날 때마다 내가 이해했는지 물어봐 줘.' }, { label: '비슷한 예제', ask: '숫자만 바꾼 비슷한 예제를 하나 내고, 단계마다 내가 답하게 해 줘.' }], placeholder: '예: 2번 줄에서 왜 3으로 나눠?',
-      build: ({ ask, own }) => learnPrompt({ topic: `${topic.unit} - ${topic.title}`, page: p.title, lines, ask, own }), card: () => `<h2>${esc(p.title)}</h2>${lines.map((l) => `<p>${fmt(l)}</p>`).join('')}`, onUse: () => app.logAsk(`${topic.title} - ${p.title}`) });
+    // 아직 열지 않은 줄은 질문에 넣지 않는다
+    $('#ai', root).onclick = () => { const lines = [p.q, ...p.steps.slice(0, n).map(([a], i) => `${i + 1}. ${a}`)]; openAI({ title: '풀이 물어보기', asks: [{ label: '한 줄씩 설명', ask: '이 풀이를 한 줄씩 왜 그렇게 하는지 설명해 줘. 한 줄이 끝날 때마다 내가 이해했는지 물어봐 줘.' }, { label: '비슷한 예제', ask: '같은 개념을 쓰지만 상황이나 묻는 방법이 다른 예제를 하나 내고, 단계마다 내가 답하게 해 줘.' }], placeholder: '예: 2번 줄에서 왜 3으로 나눠?',
+      build: ({ ask, own }) => learnPrompt({ topic: `${topic.unit} - ${topic.title}`, page: p.title, lines, ask, own }), card: () => `<h2>${esc(p.title)}</h2>${lines.map((l) => `<p>${fmt(l)}</p>`).join('')}`, onHelp: () => app.logAsk(`${topic.title} - ${p.title}`) }); };
   } else {
     body.innerHTML = `<p>${fmt(topic.lesson.teach)}</p><label for="mine">선생님이 되어 설명해 보세요. 틀려도 괜찮아요.</label><textarea id="mine" rows="5" maxlength="600">${esc(pos.explain)}</textarea>
-      <aside class="aicard"><div><b>챗GPT에게 확인받기</b><span>내 설명이 맞는지 보고, 빠진 점을 질문으로 알려 줘요.</span></div><button id="ai">프롬프트 · 캡처</button></aside>
+      <aside class="aicard"><div><b>챗GPT에게 확인받기</b><span>내 설명이 맞는지 보고, 빠진 점을 질문으로 알려 줘요.</span></div><button id="ai">질문하기</button></aside>
       <p class="tip">선생님 강의가 더 보고 싶으면 <a href="${topic.ebsLink.url}" target="_blank" rel="noopener">${esc(topic.ebsLink.label)}</a>를 보세요.</p>`;
     const mine = $('#mine', root);
     mine.oninput = () => { pos.explain = mine.value; app.save(); };
     $('#ai', root).onclick = () => openAI({ title: '내 설명 확인받기', asks: [{ label: '', ask: '내 설명에서 맞은 점을 말해 주고, 틀리거나 빠진 점은 질문으로 알려 줘.' }], ownLabel: '더 묻고 싶은 것 (안 써도 돼요)',
-      build: ({ own }) => teachPrompt({ topic: `${topic.unit} - ${topic.title}`, task: topic.lesson.teach, mine: `${mine.value}${own.trim() ? `\n(궁금한 것: ${own.trim()})` : ''}` }),
-      card: () => `<h2>${esc(topic.title)}</h2><p>${fmt(topic.lesson.teach)}</p><h2>내 설명</h2><p>${fmt(mine.value || '(아직 안 썼어요)')}</p>`, onUse: () => app.logAsk(`${topic.title} - 내 말로 설명하기`) });
+      build: ({ own }) => teachPrompt({ topic: `${topic.unit} - ${topic.title}`, task: topic.lesson.teach, mine: mine.value, own }),
+      card: () => `<h2>${esc(topic.title)}</h2><p>${fmt(topic.lesson.teach)}</p><h2>내 설명</h2><p>${fmt(mine.value || '(아직 안 썼어요)')}</p>`, onHelp: () => app.logAsk(`${topic.title} - 내 말로 설명하기`) });
   }
 }
 

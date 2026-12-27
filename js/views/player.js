@@ -26,7 +26,7 @@ export function mountPlayer(root, id, signal, onEnd) {
   root.innerHTML = `<div class="player"><div class="stage"><div class="board"><div class="scene"></div></div><span class="chapter"></span>
       <div class="who t">${owl}</div><div class="who s">${bean}</div><p class="subtitle" aria-live="off"><b></b><span></span></p>
       <div class="quizbox" hidden></div><button class="bigplay" aria-label="영상 재생">▶</button></div>
-    <div class="controls"><button data-p="play" aria-label="재생">▶</button><button data-p="back" aria-label="앞 문장 다시 듣기">↺ 다시</button><input type="range" min="0" max="${dur}" step="0.1" value="0" aria-label="재생 위치"><span class="time">0:00 / ${clock(dur)}</span><button data-p="rate">보통</button><button data-p="full">크게</button></div>
+    <div class="controls"><button data-p="play" aria-label="재생">▶</button><button data-p="back" aria-label="앞 문장 다시 듣기">↺ 다시</button><input type="range" min="0" max="${dur}" step="0.1" value="0" aria-label="재생 위치"><span class="time">0:00 / ${clock(dur)}</span><button data-p="rate">보통</button><button data-p="full" aria-pressed="false">크게 보기</button></div>
     <div class="chapters" aria-label="장면 고르기">${v.scenes.map((s, i) => `<button data-c="${i}">${esc(s.name)}</button>`).join('')}</div>
     <p class="tip" data-p="msg" hidden></p></div>`;
   const player = $('.player', root); const scene = $('.scene', root); const sub = $('.subtitle', root); const range = $('input', root); const big = $('.bigplay', root);
@@ -109,9 +109,11 @@ export function mountPlayer(root, id, signal, onEnd) {
   big.onclick = play; playBtn.onclick = toggle; $('.board', root).onclick = toggle;
   $('[data-p=back]', root).onclick = () => { const m = marks[mark]; seek(now() - m.t > 1.5 || !mark ? m.t : marks[mark - 1].t); if (!playing) play(); };
   $('[data-p=rate]', root).onclick = (e) => { ri = (ri + 1) % rates.length; audio.playbackRate = rates[ri][0]; e.currentTarget.textContent = rates[ri][1]; };
-  const full = $('[data-p=full]', root); const req = player.requestFullscreen || player.webkitRequestFullscreen;
-  full.hidden = !req;
-  full.onclick = () => { if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document); else Promise.resolve(req.call(player)).catch(() => {}); };
+  // 아이패드 홈 화면 앱에서는 브라우저의 전체 화면 기능이 안 될 수 있어, 화면을 꽉 채우는 일을 직접 한다
+  const full = $('[data-p=full]', root);
+  const wide = (on) => { player.classList.toggle('wide', on); full.textContent = on ? '작게 보기' : '크게 보기'; full.setAttribute('aria-pressed', on); };
+  full.onclick = () => wide(!player.classList.contains('wide'));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && player.classList.contains('wide')) { e.preventDefault(); wide(false); } }, { signal });
   $$('[data-c]', root).forEach((b) => { b.onclick = () => { const s = Number(b.dataset.c); solved.delete(s); seek(marks.find((m) => m.s === s).t); play(); }; });
   range.oninput = () => { dragging = true; seek(Number(range.value)); }; range.onchange = () => { dragging = false; };
   signal.addEventListener('abort', () => { stop(); audio.removeAttribute('src'); if (url) URL.revokeObjectURL(url); });

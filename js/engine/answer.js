@@ -87,5 +87,10 @@ export function answerText(ans) {
     case 'factor': return fmtFactors(factor(ans.n));
   }
 }
+// 학생이 직접 고를 단위. 재는 단위와 원, 개, 명만 고르고, 층이나 번째처럼 뻔한 것은 칸에 적어 둔다.
+// 뜻이 같아 둘 다 맞을 수 있는 단위(번과 회 등)는 함께 넣지 않는다
+const UNITS = [['cm', 'cm^2', 'cm^3'], ['m', 'm^2', 'm^3'], ['m', 'km', '시간'], ['초', '분', '시간'], ['g', 'kg', '%'], ['mL', 'L', '분'], ['℃', '℉', '%'], ['°C', 'cm', '%'], ['°', 'cm', 'cm^2'], ['%', '개', '명'], ['원', '개', '%'], ['개', '명', '원']];
+export const unitOf = (ans) => (ans.suffix || '').replace(/^\((.*)\)$/, '$1');
+export const unitChoices = (ans) => { const u = unitOf(ans); return (u && UNITS.find((l) => l.includes(u))) || []; };
 // 숫자판으로 누를 글자
 export const typed = (ans) => (ans.kind === 'num' || ans.kind === 'expr' ? String(ans.value) : ans.kind === 'point' ? ans.value.join(',') : answerText(ans).replaceAll(' ', ''));

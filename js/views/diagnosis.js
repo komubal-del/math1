@@ -12,6 +12,7 @@ export default function diagnosis(root, app, signal) {
     root.innerHTML = `<section class="card hero"><h1>시작할 곳을 찾았어요</h1>
       ${known.length ? `<p><b>이미 알고 있어요</b><br>${known.map((t) => esc(t.name)).join(', ')}</p>` : ''}
       <p>${next.length ? `<b>차례로 배울 주제</b><br>${next.map((t) => esc(t.name)).join(', ')}` : '모든 주제를 알고 있네요. 바로 심화 문제로 가요.'}</p>
+      <p class="tip">궁금한 개념이 있으면 이제 빠른 메뉴에서 챗GPT에 물어볼 수 있어요.</p>
       <button class="primary" id="go">오늘 할 일 보기</button></section>`;
     $('#go', root).onclick = () => app.go('today');
     return;

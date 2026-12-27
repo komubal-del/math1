@@ -11,15 +11,16 @@ import notes from './views/notes.js';
 import diagnosis from './views/diagnosis.js';
 import lesson from './views/lesson.js';
 import learn from './views/learn.js';
+import attend from './views/attend.js';
 import wrong from './views/wrong.js';
 import parent from './views/parent.js';
 import settings from './views/settings.js';
 
-const views = { login, today, units: unitsView, notes, diagnosis, lesson, learn, wrong, parent, settings };
-const ALLOW = { kid: ['today', 'units', 'notes', 'diagnosis', 'lesson', 'learn', 'wrong'], dad: ['parent', 'wrong', 'settings'] };
+const views = { login, today, units: unitsView, notes, diagnosis, lesson, learn, wrong, attend, parent, settings };
+const ALLOW = { kid: ['today', 'units', 'notes', 'diagnosis', 'lesson', 'learn', 'wrong', 'attend'], dad: ['parent', 'wrong', 'settings'] };
 const app = {
   state: load(), user: currentUser(),
-  quick: [], topic: null, // 지금 화면에서만 쓰는 빠른 메뉴와 주제. 화면이 바뀌면 비운다
+  quick: [], topic: null, problem: null, // 지금 화면에서만 쓰는 빠른 메뉴, 주제, 풀고 있는 문제. 화면이 바뀌면 비운다
   save() {
     try { save(app.state); } catch {
       // 저장 공간이 모자라면 오래된 손글씨부터 비우고 다시 저장한다
@@ -36,12 +37,10 @@ const app = {
     const to = v === 'learn' ? s.extra?.from || (s.extra ? 'units' : 'today') : v === 'diagnosis' && !s.diagDone ? 'today' : 'units';
     app.go(to); toast('여기까지 저장했어요. 이어서 할 수 있어요.');
   },
-  // 챗GPT에 물어본 내용은 아빠 화면에 보인다
-  logAsk(about, own = '') {
-    const last = app.state.asks.at(-1);
-    if (last?.day === ymd() && last.about === about) last.own = own || last.own;
-    else app.state.asks.push({ day: ymd(), about, own });
-    app.save();
+  // 챗GPT에 도움받은 문제는 아빠 화면에 보인다. 질문에 쓴 말은 남기지 않고, 같은 날 같은 내용은 한 번만 적는다
+  logAsk(about) {
+    const day = ymd(); if (app.state.asks.some((x) => x.day === day && x.about === about)) return;
+    app.state.asks.push({ day, about, own: '' }); app.save();
   },
   startFinal(id) {
     const s = app.state;
@@ -61,7 +60,7 @@ const app = {
     cleanup = new AbortController();
     let name = location.hash.slice(1);
     if (!app.user) name = 'login'; else if (!ALLOW[app.user].includes(name)) name = MENU[app.user][0][0];
-    app.quick = []; app.topic = null; app.unit(1);
+    app.quick = []; app.topic = null; app.problem = null; app.unit(1);
     const old = $('#main');
     const main = old.cloneNode(false);
     old.replaceWith(main);

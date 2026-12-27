@@ -115,6 +115,20 @@ export const buildTopicSet = (topic, seed = newSeed) => {
   const at = (l) => { const g = topic.gens.filter((x) => x.level === l); const k = seed() % g.length; return [g[k], g[(k + 1) % g.length]]; };
   return { index: 0, items: [...at(1), ...at(2), at(3)[0]].map((g, i) => ({ type: 'q', part: i < 2 ? '따라 풀기' : '연습', topic: topic.id, gen: g.id, seed: seed() })) };
 };
+// 비슷한 문제 3개: 숫자를 바꾼 같은 유형 하나와, 같은 주제의 다른 유형 둘. 덜 풀어 본 유형과 난이도가 가까운 유형이 먼저 나온다.
+// 숫자를 바꿔도 글, 그림, 보기가 그대로인 유형은 빼고 다른 유형으로 채운다
+const keyOf = (g, sd) => { const x = g.make(makeRng(sd)); return x.text + (x.fig || '') + [...(x.answer.options || [])].sort(); };
+export function similarSet(topic, a, attempts = [], seed = newSeed) {
+  const gens = [...topic.gens, ...(topic.finals || [])]; const own = gens.find((g) => g.id === a.gen); const r = makeRng(seed());
+  const last = {}; const did = new Set(); const byId = Object.fromEntries(gens.map((g) => [g.id, g]));
+  [...attempts, a].forEach((x, i) => { if (i < attempts.length) last[x.gen] = i + 1; if (byId[x.gen] && x.seed !== undefined) did.add(keyOf(byId[x.gen], x.seed)); });
+  const pick = (g) => { for (let k = 0; k < 20; k++) { const sd = seed(); if (!did.has(keyOf(g, sd))) return { gen: g.id, seed: sd }; } return null; };
+  const near = (g) => Math.abs(g.level - (own?.level || 2));
+  const rest = r.shuffle(topic.gens.filter((g) => g !== own)).sort((x, y) => (near(x) > 1) - (near(y) > 1) || (last[x.id] || 0) - (last[y.id] || 0));
+  const out = [own && pick(own)].filter(Boolean);
+  for (const g of rest) { if (out.length >= 3) break; out.push(pick(g) || { gen: g.id, seed: seed() }); }
+  return out.map((x) => ({ type: 'q', part: '비슷한 문제', topic: topic.id, ...x }));
+}
 // 다 익혔지만 단원 심화를 아직 안 푼 단원
 export const finalUnitOf = (units, s) => units.find((u) => !s.finals[u.id] && u.topics.every((t) => isDone(s.topics[t.id])));
 // 단원을 마치면 푸는 심화 10문제: 모두 다른 유형, 주제가 고루 섞이게 고른다

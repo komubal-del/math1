@@ -6,7 +6,7 @@ import { answerText } from '../engine/answer.js';
 import { $, esc, fmt, minutesText } from '../ui.js';
 import { USERS } from '../engine/store.js';
 import { bean } from './characters.js';
-import { fitInk, trimInk } from '../ink.js';
+import { fitInk, trimInk, watchInk } from '../ink.js';
 import { openSummary, renderQuestion, withInk } from './question.js';
 import { openDialog } from './ai.js';
 import { toast } from '../shell.js';
@@ -37,7 +37,7 @@ export default function learn(root, app, signal) {
   app.unit(topic.unitNo); app.title(item.later ? `${topic.name} (미뤄 둔 문제)` : topic.name); app.topic = topic.id;
   app.quick.push({ i: 'play', t: '설명과 영상 보기', f: () => openSummary(topic) }, ...(later ? [{ i: 'later', t: '이 문제 나중에', f: later }] : []), ...(back ? [{ i: 'past', t: '지난 문제 보기', f: back }] : []));
   renderQuestion(root, { onLater: later, onBack: back,
-    q, item, label: `${topic.unit} · ${topic.name} · ${item.part}`, progress: [ses.index, ses.items.length], signal, persist: () => app.save(), onAsk: (t, own) => app.logAsk(t, own),
+    q, item, label: `${topic.unit} · ${topic.name} · ${item.part}`, progress: [ses.index, ses.items.length], signal, persist: () => app.save(), onAsk: (t) => app.logAsk(t), onOpen: (f) => { app.problem = f; },
     onDone(r) {
       const day = ymd(); item.clean = r.clean;
       // 같은 숫자를 다시 푼 것은 익힌 것으로 세지 않는다
@@ -62,7 +62,7 @@ export default function learn(root, app, signal) {
 // 오늘 푼 문제를 앞뒤로 넘겨 보기 (고치지는 않는다)
 function openPast(past, s) {
   let i = past.length - 1;
-  openDialog('<div id="past"></div>', (d) => {
+  openDialog('<div id="past"></div>', (d, signal) => {
     const draw = () => {
       const it = past[i]; const rec = s.attempts.findLast((x) => x.gen === it.gen && x.seed === it.seed && x.ink); const q = makeQuestion(it.gen, it.seed); const a = q.answer;
       $('#past', d).innerHTML = `<p class="meta"><b>${esc(topicById[it.topic].name)}</b><span>${i + 1} / ${past.length}</span></p>${withInk({ text: q.text, fig: q.fig, ink: rec?.ink, options: a.options })}
@@ -70,7 +70,7 @@ function openPast(past, s) {
         <div class="row"><button id="pp" ${i ? '' : 'disabled'}>이전 문제</button><button id="pn" ${i < past.length - 1 ? '' : 'disabled'}>다음 문제</button></div>`;
       $('#pp', d).onclick = () => { i -= 1; draw(); }; $('#pn', d).onclick = () => { i += 1; draw(); }; d.scrollTop = 0; fitInk(d);
     };
-    draw();
+    draw(); watchInk(d, signal);
   }, '문제로 돌아가기');
 }
 
