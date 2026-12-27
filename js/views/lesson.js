@@ -23,7 +23,7 @@ export function renderLesson(root, app, topic, signal, onDone, doneLabel) {
   // 한 번 지나온 장은 언제든 오갈 수 있다
   const seen = Math.max(pos.max || 0, pos.page); const visited = pos.page < seen; pos.max = seen;
   const p = pages[pos.page]; const lastPage = pos.page === pages.length - 1;
-  app.title(topic.name); app.topic = topic.id; history.replaceState({ topic: topic.id, page: pos.page }, '');
+  app.unit(topic.unitNo); app.title(topic.name); app.topic = topic.id; history.replaceState({ topic: topic.id, page: pos.page }, '');
   root.innerHTML = `<nav class="stepnav" aria-label="수업 차례">${pages.map((x, i) => `<button data-page="${i}" ${i === pos.page ? 'aria-current="step"' : ''} ${i > seen ? 'disabled' : ''} class="${i < seen ? 'done' : ''}" aria-label="${i + 1}번째: ${esc(x.title)}">${stepName(pages, i)}</button>`).join('')}</nav>
     <article class="card lesson"><p class="meta"><b>${esc(topic.unit)} · ${esc(topic.name)}</b><span>${pos.page + 1} / ${pages.length}</span></p><h1>${esc(p.title)}</h1><div id="body"></div>
     </article><div class="pager"><button id="prev" ${pos.page ? '' : 'disabled'}>${icon('back')}이전</button><span id="why2" class="tip"></span><button class="quiet" id="skip" hidden>건너뛰기</button><button class="primary" id="next">${lastPage ? doneLabel : '다음'}${icon('next')}</button></div>`;
@@ -66,7 +66,7 @@ export function renderLesson(root, app, topic, signal, onDone, doneLabel) {
       card: () => `<h2>${esc(p.title)}</h2>${p.lines.map((l) => `<p>${fmt(l)}</p>`).join('')}${p.visual}`, onUse: () => app.logAsk(`${topic.title} - ${p.title}`) });
   } else if (p.kind === 'example') {
     let n = 0;
-    body.innerHTML = `<p class="exq">${fmt(p.q)}</p><p class="tip">연습장에 먼저 써 보고, 한 줄씩 열어서 맞춰 보세요.</p><ol id="steps" class="steps"></ol><button id="step">첫 줄 보기</button>${aiCard('이 풀이의 한 줄이 이해되지 않을 때')}`;
+    body.innerHTML = `<p class="exq">${fmt(p.q)}</p><p class="tip">머릿속으로 먼저 풀어 보고, 한 줄씩 열어서 맞춰 보세요.</p><ol id="steps" class="steps"></ol><button id="step">첫 줄 보기</button>${aiCard('이 풀이의 한 줄이 이해되지 않을 때')}`;
     block('풀이를 끝까지 열면 넘어가요');
     const show = () => {
       const [a, why] = p.steps[n++];

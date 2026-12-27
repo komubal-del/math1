@@ -1,10 +1,10 @@
 import { topicById } from '../content/index.js';
 import { check, answerText } from '../engine/answer.js';
-import { HELP, REVIEW, problemPrompt, reviewPrompt } from '../ask.js';
+import { CHECK_INK, HELP, REVIEW, problemPrompt, reviewPrompt } from '../ask.js';
 import { $, $$, esc, fmt } from '../ui.js';
 import { openAI, openDialog } from './ai.js';
 import { icon } from '../icons.js';
-import { fitInk, hasInk, inkHtml, mountInk } from '../ink.js';
+import { hasInk, inkHtml, mountInk } from '../ink.js';
 import { hasVideo, mountPlayer } from './player.js';
 
 const LEVEL = { 1: '기본', 2: '응용', 3: '심화' };
@@ -19,11 +19,15 @@ const keysFor = (a, unitNo) => {
   return ['7', '8', '9', '4', '5', '6', '1', '2', '3', a.kind === 'set' ? ',' : power ? '×' : '', '0', power ? '^' : ''];
 };
 const KEY_LABEL = { '^': '지수', ',': '쉼표', '-': '−', '/': '분수 /' };
+// 틀린 까닭을 스스로 고른다. 복습노트에 모여 자주 틀리는 습관이 보인다
+export const WHY = ['계산 실수', '문제를 잘못 읽음', '개념이 헷갈림', '방법을 모름'];
+export const whyChips = (on) => `<div class="chips why" role="group" aria-label="틀린 까닭">${WHY.map((w) => `<button data-why="${w}" aria-pressed="${w === on}">${w}</button>`).join('')}</div>`;
+export const whyCount = (l) => WHY.map((w) => [w, l.filter((a) => a.why === w).length]).filter(([, n]) => n).sort((a, b) => b[1] - a[1]);
 export const figHtml = (fig) => (fig ? `<div class="qfig">${fig}</div>` : '');
 export const problemHtml = (a) => `<p class="exq">${fmt(a.text)}</p>${figHtml(a.fig)}${a.options ? `<p>${a.options.map((o, i) => `${i + 1}) ${fmt(o)}`).join('<br>')}</p>` : ''}`;
 // 문제와 그 위에 쓴 풀이. 쓴 것이 없으면 문제만
 export const withInk = (a) => (hasInk(a.ink) ? `${inkHtml(a.ink, `<h1 class="qtext">${fmt(a.text)}</h1>${figHtml(a.fig)}`)}${a.options ? `<p>${a.options.map((o, i) => `${i + 1}) ${fmt(o)}`).join('　')}</p>` : ''}` : problemHtml(a));
-export const askReview = (rec, onUse) => openAI({ title: '틀린 이유 찾아보기', asks: REVIEW, placeholder: '예: 풀이 두 번째 줄을 모르겠어', build: (x) => reviewPrompt({ rec, ...x }), onUse,
+export const askReview = (rec, onUse) => openAI({ title: '틀린 이유 찾아보기', asks: hasInk(rec.ink) ? [CHECK_INK, ...REVIEW] : REVIEW, placeholder: '예: 풀이 두 번째 줄을 모르겠어', build: (x) => reviewPrompt({ rec, ...x }), onUse,
   card: () => `${withInk(rec)}<p><b>내가 쓴 답</b> ${rec.tried.map(fmt).join(' / ')}</p><p><b>정답</b> ${fmt(rec.answer)}<br>${fmt(rec.solution)}</p>` });
 export function openSummary(topic) {
   openDialog(`<p class="eyebrow">${esc(topic.unit)}</p><h2>${esc(topic.name)}</h2>${hasVideo(topic.id) ? '<div id="v"></div>' : ''}${topic.concept.lines.map((l) => `<p>${fmt(l)}</p>`).join('')}<p class="note"><b>자주 틀려요</b> ${fmt(topic.concept.trap)}</p>`,
@@ -31,7 +35,7 @@ export function openSummary(topic) {
 }
 
 // item에 푼 과정을 남겨 새로고침해도 이어진다.
-export function renderQuestion(root, { q, item, label, progress, diag, signal, persist, onDone, onAsk, onLater, onBack, memo }) {
+export function renderQuestion(root, { q, item, label, progress, diag, signal, persist, onDone, onAsk, onLater, onBack }) {
   item.tried ??= []; item.hints ??= 0;
   const a = q.answer; const choice = a.kind === 'choice'; const topic = topicById[item.topic]; const keys = choice ? [] : keysFor(a, topic.unitNo); const four = keys.includes('/');
   const started = Date.now();
@@ -39,44 +43,45 @@ export function renderQuestion(root, { q, item, label, progress, diag, signal, p
   root.innerHTML = `
   <div class="progress" role="progressbar" aria-label="진행" aria-valuemin="0" aria-valuemax="${progress[1]}" aria-valuenow="${progress[0]}"><i style="width:${(progress[0] / progress[1]) * 100}%"></i></div>
   <div class="solve">
-    <section class="card question">
-      <p class="meta"><b>${esc(label)}</b><span>${diag ? '' : `${LEVEL[q.level]} · `}${progress[0] + 1} / ${progress[1]}</span></p>
-      ${memo ? `<button id="memo" aria-pressed="false">${icon('pen')}<span>풀이 쓰기</span></button>` : ''}
-      <div class="zone"><h1 class="qtext">${fmt(q.text)}</h1>${figHtml(q.fig)}</div>
-      ${choice ? `<div class="choices">${a.options.map((o, i) => `<button data-choice="${i}" aria-pressed="false"><span>${i + 1}</span>${fmt(o)}</button>`).join('')}</div>` : ''}
-      <div id="help"></div>
-      ${diag ? '' : `<div class="under"><button class="quiet" id="summary">설명과 영상 다시 보기</button>${onBack ? '<button class="quiet" id="past1">지난 문제 보기</button>' : ''}</div>`}
+    <section class="question">
+      <div class="qtop"><p class="meta"><b>${esc(label)}</b><span>${diag ? '' : `${LEVEL[q.level]} · `}${progress[0] + 1} / ${progress[1]}</span></p>
+        ${diag ? '' : `<button class="quiet" id="summary">설명 보기</button>${onBack ? '<button class="quiet" id="past1">지난 문제</button>' : ''}`}</div>
+      <div class="desk"><div class="zone"><div class="prob"><h1 class="qtext">${fmt(q.text)}</h1>${figHtml(q.fig)}</div></div></div>
     </section>
-    <section class="answer" aria-label="답 쓰기">
+    <section class="answer" aria-label="답 쓰기"><div id="help"></div><div class="padbox">
+      ${choice ? `<div class="choices">${a.options.map((o, i) => `<button data-choice="${i}" aria-pressed="false"><span>${i + 1}</span><em>${fmt(o)}</em></button>`).join('')}</div>` : ''}
       ${choice ? '' : `<div class="field" id="field" role="textbox" aria-label="내 답" aria-readonly="true"><span id="val"></span><button data-key="back" aria-label="한 글자 지우기">${icon('erase')}</button><button data-key="clear">모두<br>지우기</button></div>
       ${a.kind === 'factor' ? '<p class="tip">예: 2<sup>3</sup>×5는 <kbd>2</kbd> <kbd>지수</kbd> <kbd>3</kbd> <kbd>×</kbd> <kbd>5</kbd></p>' : ''}
       ${a.kind === 'expr' ? `<p class="tip">${/π/.test(a.value) ? 'π는 숫자 뒤에 붙여 써요. 예: 12π' : '분수는 1/2처럼 / 키로 써요.'}</p>` : ''}${a.kind === 'point' ? '<p class="tip">x좌표, y좌표 순서로 써요. 예: 3, −2</p>' : ''}
       <div class="pad ${four ? 'wide4' : ''}">${keys.map((k) => (k ? `<button data-key="${k}" ${four && k === '0' ? `style="grid-column:span ${Math.max(1, 17 - keys.length)}"` : ''}>${KEY_LABEL[k] || k}</button>` : '<span></span>')).join('')}</div>`}
-      <div id="feedback" aria-live="polite"></div><div class="actions"><button class="primary" id="submit">${diag ? '답 내기' : '확인'}</button><div class="minor"><button id="giveup">모르겠어요</button>${onLater ? '<button id="later">나중에 풀기</button>' : ''}</div></div>
+      <div id="feedback" aria-live="polite"></div><div class="actions"><button class="primary" id="submit">${diag ? '답 내기' : '확인'}</button><div class="minor"><button id="giveup">모르겠어요</button>${onLater ? '<button id="later">나중에 풀기</button>' : ''}</div></div></div>
     </section>
   </div>`;
 
   const fb = $('#feedback', root); const help = $('#help', root); const field = $('#field', root);
   const show = () => {
     if (choice) $$('[data-choice]', root).forEach((b) => b.setAttribute('aria-pressed', b.dataset.choice === String(input)));
-    else $('#val', field).innerHTML = `${a.prefix ? `<span class="pre">${fmt(a.prefix)}</span>` : ''}${input ? `${fmt(input)}<i class="caret"></i>` : '<span class="ph">여기에 답이 보여요</span>'}${a.suffix ? `<span class="suf">${fmt(a.suffix)}</span>` : ''}`;
+    else $('#val', field).innerHTML = `${a.prefix ? `<span class="pre">${fmt(a.prefix)}</span>` : ''}${input ? `${fmt(input)}<i class="caret"></i>` : '<span class="ph">답 쓰기</span>'}${a.suffix ? `<span class="suf">${fmt(a.suffix)}</span>` : ''}`;
   };
   const asked = (own) => { item.gpt = true; persist(); onAsk?.(q.text, own); };
   const finish = (ok) => {
     const r = { ok, clean: ok && item.tried.length === 1 && !item.hints && !item.gpt && !item.sol, sec: Math.min(600, Math.round((Date.now() - started) / 1000)) };
-    locked = true; const box = $('.answer .choices', root); if (box) $('.zone', root).after(box);
+    locked = true;
     if (diag) { onDone(r); return; }
-    $('.answer', root).innerHTML = `<div class="result ${ok ? 'good' : ''}"><p class="big">${ok ? (r.clean ? '혼자서 맞혔어요!' : '끝까지 풀어냈어요!') : '풀이를 보고 이해해 봐요.'}</p>
-      <p>${r.clean ? '' : '오답에 모아 뒀어요. 내일부터 숫자를 바꿔 다시 나와요.'}</p><button class="primary" id="next">다음</button>${r.clean ? '' : '<button id="why">왜 틀렸는지 챗GPT와 찾기</button>'}</div>`;
-    $$('[data-choice]', root).forEach((b) => { b.disabled = true; });
-    fb.innerHTML = '';
-    help.innerHTML = `<div class="solution"><h2>풀이</h2><p>${fmt(q.solution)}</p><p><b>답</b> ${fmt(answerText(a))}</p></div>`;
-    $('#next', root).onclick = () => onDone(r);
+    // 풀이는 내 글씨 옆에, 결과는 아래 줄에 크게 보여 준다
+    const wrote = hasInk(item.ink); $('.padbox', root).remove(); $('.solve', root).classList.add('checked');
+    help.innerHTML = `<div class="solution"><h2>바른 풀이</h2><p>${fmt(q.solution)}</p><p class="ans"><b>답</b> ${fmt(answerText(a))}</p></div>
+      ${r.clean ? '' : `<div class="whybox"><h2>왜 막혔을까요?</h2>${wrote ? '<p class="tip">내 풀이와 비교하고, 틀린 줄에 빨간 펜으로 표시해 보세요.</p>' : ''}${whyChips(item.why)}</div>`}${choice ? `<div class="choices">${a.options.map((o, i) => `<button disabled class="${i === a.index ? 'right' : a.options[i] === item.tried.at(-1) ? 'miss' : ''}"><span>${i === a.index ? icon('check') : i + 1}</span><em>${fmt(o)}</em></button>`).join('')}</div>` : ''}`;
+    $('.solve', root).insertAdjacentHTML('beforeend', `<div class="result ${ok ? 'good' : ''}"><div><p class="big">${ok ? (r.clean ? '맞았어요!' : '끝까지 풀어냈어요!') : '풀이를 보고 이해해 봐요.'}</p>
+      <p>${r.clean ? '혼자 힘으로 한 번에 풀었어요.' : wrote ? '내가 쓴 풀이도 복습노트에 담았어요.' : '복습노트에 담았어요. 내일부터 숫자를 바꿔 다시 나와요.'}</p></div>${r.clean ? '' : '<button id="why">챗GPT와 이유 찾기</button>'}<button class="primary" id="next">다음${icon('next')}</button></div>`);
+    $$('[data-why]', root).forEach((b) => { b.onclick = () => { item.why = item.why === b.dataset.why ? '' : b.dataset.why; persist(); $$('[data-why]', root).forEach((x) => x.setAttribute('aria-pressed', x.dataset.why === item.why)); }; });
+    if (!r.clean) ink?.pick('r');
+    $('.answer', root).scrollTop = 0; $('#next', root).onclick = () => onDone(r);
     if ($('#why', root)) $('#why', root).onclick = () => askReview({ text: q.text, fig: q.fig, alt: q.alt, ink: item.ink, options: a.options, tried: item.tried, answer: answerText(a), solution: q.solution }, asked);
     $('#next', root).focus({ preventScroll: true });
   };
-  // 새로 열린 힌트가 화면 아래나 세로 화면의 숫자판에 가리면 그만큼만 올린다
-  const reveal = () => { const r = help.getBoundingClientRect().bottom; const p = $('.answer', root); const low = getComputedStyle(p).bottom === '0px' && innerWidth <= 820 ? p.getBoundingClientRect().top : innerHeight; if (r > low - 12) window.scrollBy(0, r - low + 12); };
+  const reveal = () => { help.scrollTop = help.scrollHeight; };
+  let ink = null;
   const drawHelp = () => {
     if (diag || locked) return;
     const opened = q.hints.slice(0, item.hints).map((h, i) => `<p class="hint"><b>힌트 ${i + 1}</b>${fmt(h)}</p>`).join('');
@@ -126,17 +131,8 @@ export function renderQuestion(root, { q, item, label, progress, diag, signal, p
     const k = e.key === '*' ? '×' : e.key;
     if (k && keys.includes(k)) press(k);
   }, { signal });
-  // 풀이판은 필요할 때만 연다. 한 번 열면 다음 문제에서도 열려 있다
-  if (memo) {
-    const zone = $('.zone', root); const box = $('.choices', root); let off = null;
-    const set = (on) => {
-      $('#memo', root).setAttribute('aria-pressed', on); $('#memo span', root).textContent = on ? '풀이 접기' : '풀이 쓰기'; $('.solve', root).classList.toggle('memo', on);
-      if (box && !locked) (on ? $('.answer', root).prepend(box) : zone.after(box));
-      if (on) off = mountInk(zone, { ink: item.ink, signal, onChange: (ink) => { if (ink) item.ink = ink; else delete item.ink; persist(); } }); else { off?.(); off = null; }
-    };
-    $('#memo', root).onclick = () => { memo.set(!off); set(!off); };
-    if (memo.on) set(true);
-  }
+  // 화면 전체가 종이다. 펜으로 어디든 바로 쓴다
+  ink = mountInk($('.zone', root), { ink: item.ink, signal, onChange: (x) => { if (x) item.ink = x; else delete item.ink; persist(); } });
   show();
   if (item.sol) finish(false); else drawHelp();
 }

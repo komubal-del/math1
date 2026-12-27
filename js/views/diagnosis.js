@@ -16,12 +16,12 @@ export default function diagnosis(root, app, signal) {
     $('#go', root).onclick = () => app.go('today');
     return;
   }
-  const item = d.items[d.index]; app.title('시작할 곳 찾기');
+  const item = d.items[d.index]; app.title('시작할 곳 찾기'); app.unit(topics.find((t) => t.id === item.topic).unitNo);
   renderQuestion(root, {
     q: makeQuestion(item.gen, item.seed), item, label: `${topics.find((t) => t.id === item.topic).unit} · 시작점 찾기`, progress: [d.index, d.items.length], diag: true, signal,
     persist: () => app.save(),
     onDone(r) {
-      item.ok = r.ok; d.index += 1;
+      item.ok = r.ok; delete item.ink; d.index += 1;
       s.attempts.push({ day: ymd(), topic: item.topic, gen: item.gen, clean: r.ok, sec: r.sec, diag: true });
       if (d.index >= d.items.length) { s.topics = diagnosisStates(topics, d, s.topics); s.diagDone = true; if (!s.session?.index) s.session = null; }
       app.save(); app.render();

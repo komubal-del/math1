@@ -8,8 +8,8 @@ import { $, $$, esc } from './ui.js';
 import { openAI } from './views/ai.js';
 
 export const MENU = {
-  kid: [['today', '오늘'], ['units', '단원'], ['wrong', '오답'], ['notes', '개념']],
-  dad: [['parent', '현황'], ['wrong', '오답'], ['settings', '설정']],
+  kid: [['today', '오늘'], ['units', '단원'], ['wrong', '복습노트'], ['notes', '개념']],
+  dad: [['parent', '현황'], ['wrong', '복습노트'], ['settings', '설정']],
 };
 export const FOCUS = ['lesson', 'learn', 'diagnosis'];
 
@@ -44,7 +44,7 @@ export function openQuick(app, focus) {
   const base = [
     ...(focus ? [] : [{ i: 'play', t: going && s.session.index ? '이어서 하기' : '오늘 할 일', f: () => { if (going && s.diagDone) { s.extra = null; app.save(); app.go('learn'); } else app.go('today'); } }]),
     ...(focus ? [{ i: 'today', t: '오늘 화면', f: go('today') }] : []),
-    { i: 'units', t: '단원 고르기', f: go('units') }, { i: 'wrong', t: '틀린 문제', f: go('wrong') }, { i: 'notes', t: '개념 찾기', f: go('notes') },
+    { i: 'units', t: '단원 고르기', f: go('units') }, { i: 'wrong', t: '복습노트', f: go('wrong') }, { i: 'notes', t: '개념 찾기', f: go('notes') },
     ...(app.quick.some((x) => x.i === 'ai') ? [] : [{ i: 'ai', t: '챗GPT에 묻기', f: () => askAnything(app) }]),
     { i: 'user', t: '사용자 바꾸기', f: () => app.logout() },
   ];

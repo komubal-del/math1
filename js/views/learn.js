@@ -34,9 +34,9 @@ export default function learn(root, app, signal) {
   const later = !again && ses.items.slice(ses.index + 1).some((i) => i.type === 'q') && (() => { ses.items.push({ ...ses.items.splice(ses.index, 1)[0], later: true }); app.save(); app.render(); toast('맨 뒤로 보냈어요. 나중에 다시 나와요.'); });
   const past = ses.items.slice(0, ses.index).filter((i) => i.type === 'q');
   const back = past.length && (() => openPast(past, s));
-  app.title(item.later ? `${topic.name} (미뤄 둔 문제)` : topic.name); app.topic = topic.id;
+  app.unit(topic.unitNo); app.title(item.later ? `${topic.name} (미뤄 둔 문제)` : topic.name); app.topic = topic.id;
   app.quick.push({ i: 'play', t: '설명과 영상 보기', f: () => openSummary(topic) }, ...(later ? [{ i: 'later', t: '이 문제 나중에', f: later }] : []), ...(back ? [{ i: 'past', t: '지난 문제 보기', f: back }] : []));
-  renderQuestion(root, { onLater: later, onBack: back, memo: { on: !!s.settings.memo, set(on) { s.settings.memo = on; app.save(); } },
+  renderQuestion(root, { onLater: later, onBack: back,
     q, item, label: `${topic.unit} · ${topic.name} · ${item.part}`, progress: [ses.index, ses.items.length], signal, persist: () => app.save(), onAsk: (t, own) => app.logAsk(t, own),
     onDone(r) {
       const day = ymd(); item.clean = r.clean;
@@ -46,7 +46,9 @@ export default function learn(root, app, signal) {
       // 같은 문제를 다시 맞히거나, 다른 날 숫자를 바꾼 복습을 맞히면 해결한 것으로 본다
       if (r.clean && (again || item.part === '복습')) s.attempts.forEach((x) => { if (x.gen === item.gen && (item.part === '복습' ? x.day < day : x.seed === item.seed)) { x.resolved = true; } });
       const rec = { day, topic: topic.id, gen: item.gen, seed: item.seed, clean: r.clean, sec: r.sec, hints: item.hints, gpt: !!item.gpt, sol: !!item.sol, again };
-      if (!r.clean && !again) Object.assign(rec, { text: q.text, options: q.answer.options, tried: item.tried, solution: q.solution, answer: answerText(q.answer), ...(item.ink ? { ink: item.ink } : {}) });
+      if (!r.clean && !again) Object.assign(rec, { text: q.text, options: q.answer.options, tried: item.tried, solution: q.solution, answer: answerText(q.answer), ...(item.why ? { why: item.why } : {}), ...(item.ink ? { ink: item.ink } : {}) });
+      // 같은 문제를 다시 풀면 처음 풀이 옆에 새 풀이를 나란히 남긴다
+      if (again) { const first = s.attempts.findLast((x) => x.text && x.gen === item.gen && x.seed === item.seed); if (first) { if (item.ink) first.ink2 = item.ink; if (!first.why && item.why) first.why = item.why; } }
       delete item.ink; trimInk(s.attempts);
       s.attempts.push(rec);
       if ((item.hints || item.gpt || item.sol) && !again && item.part !== MORE && ses.items.filter((i) => i.part === MORE).length < Math.floor((ses.retry ?? 6) / 2)) {
@@ -88,6 +90,7 @@ function ending(root, app, ses) {
   root.innerHTML = `<section class="card hero done"><div class="cheer">${bean}</div><h1>${extra ? '' : `${USERS.kid}, `}${fin ? `단원 심화 ${score.total}문제를 끝까지 풀었어요` : extra ? '다 풀었어요' : '오늘 할 일을 끝냈어요'}</h1>
     <div class="score"><span><b>${list.length}</b>푼 문제</span><span><b>${clean}</b>혼자 한 번에</span>${extra ? '' : `<span><b>${minutesText(ses.sec || list.length * 60)}</b>공부한 시간</span>`}<span><b>${due}</b>내일 복습할 유형</span></div>
     ${fin ? `<p><b>${score.total}문제 중 ${score.clean}문제</b>를 도움 없이 한 번에 맞혔어요.${score.clean < score.total ? ' 나머지는 복습에 다시 나와요.' : ''}</p>` : ''}
+    ${list.some((x) => x.clean === false) ? `<p class="note">틀린 ${list.filter((x) => x.clean === false).length}문제는 내가 쓴 풀이와 함께 <b>복습노트</b>에 담았어요.</p>` : ''}
     ${extra ? '' : `<label for="note">오늘 헷갈린 점이나 새로 알게 된 것을 한 줄로 남겨 보세요.</label>
     <textarea id="note" rows="2" maxlength="200">${esc(s.days[day]?.note || '')}</textarea>`}
     <button class="primary" id="save">마치기</button></section>`;

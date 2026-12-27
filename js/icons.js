@@ -4,6 +4,7 @@ const P = {
   wrong: 'M4 12a8 8 0 1 0 2.6-5.9M4 4v4h4',
   notes: 'M6 4h11a1 1 0 0 1 1 1v15H7a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1zM5 18a2 2 0 0 1 2-2h11M9 8h5',
   pen: 'M4 20l1-5L16 4l4 4L9 19zM13 7l4 4', erase: 'M9 6h11v12H9l-6-6zM12 9l5 6M17 9l-5 6',
+  rub: 'M8 20h12M5 15l9-10 6 5-8 10H8zM9 10l7 6', undo: 'M9 7 4 12l5 5M4 12h10a6 6 0 0 1 6 6', trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', more: 'M6 4h12M6 20h12M12 8v8M9 13l3 3 3-3',
   quick: 'M12 5v14M5 12h14',
   parent: 'M5 20V11M12 20V4M19 20v-6',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',

@@ -2,6 +2,7 @@ import { USERS, currentUser, load, save, setUser } from './engine/store.js';
 import { buildTopicSet, finalItems, ymd } from './engine/scheduler.js';
 import { topicById, units } from './content/index.js';
 import { $ } from './ui.js';
+import { trimInk } from './ink.js';
 import { MENU, renderShell, toast } from './shell.js';
 import login from './views/login.js';
 import today from './views/today.js';
@@ -21,13 +22,13 @@ const app = {
   quick: [], topic: null, // 지금 화면에서만 쓰는 빠른 메뉴와 주제. 화면이 바뀌면 비운다
   save() {
     try { save(app.state); } catch {
-      // 저장 공간이 모자라면 손으로 쓴 풀이부터 비우고 다시 저장한다
-      app.state.attempts.forEach((a) => { delete a.ink; });
-      try { save(app.state); return; } catch { /* 아래에서 알린다 */ }
+      // 저장 공간이 모자라면 오래된 손글씨부터 비우고 다시 저장한다
+      for (const left of [600000, 200000, 0]) { trimInk(app.state.attempts, left); try { save(app.state); return; } catch { /* 더 비운다 */ } }
       alert('기록을 저장하지 못했어요. 아빠에게 알려 주세요.'); }
   },
   login(u) { setUser(u); app.user = u; app.go(MENU[u][0][0], true); if (u === 'kid') toast(`${USERS.kid}, 반가워요!`); },
   logout() { setUser(null); app.user = null; app.go('login'); },
+  unit(no) { document.body.dataset.tone = no; }, // 단원마다 다른 색
   title(text) { const p = $('#bartitle'); if (p) p.textContent = text; },
   // 배우던 화면에서 나가기. 하던 곳은 이미 저장되어 있다
   exit() {
@@ -60,7 +61,7 @@ const app = {
     cleanup = new AbortController();
     let name = location.hash.slice(1);
     if (!app.user) name = 'login'; else if (!ALLOW[app.user].includes(name)) name = MENU[app.user][0][0];
-    app.quick = []; app.topic = null;
+    app.quick = []; app.topic = null; app.unit(1);
     const old = $('#main');
     const main = old.cloneNode(false);
     old.replaceWith(main);

@@ -1,8 +1,9 @@
 // 애플펜슬 풀이판: 문제와 그림 위에 바로 쓴다. 펜은 쓰고, 손가락은 화면을 움직인다.
 // 저장 모양 {w,h,s:[획]}: 획은 '색x,y:이동'이고, 이동은 한 글자에 -45~45를 담아 기록이 커지지 않게 한다
+import { icon } from './icons.js';
 const A = [...Array(94)].map((_, i) => String.fromCharCode(33 + i)).filter((c) => c !== '"' && c !== '\\').slice(0, 91);
 const N = Object.fromEntries(A.map((c, i) => [c, i - 45]));
-export const COLORS = { k: '#1d2f6f', r: '#d23a1c' };
+export const COLORS = { k: '#2447c0', r: '#d23a1c' };
 export function pack({ c, p }) {
   let out = `${c}${p[0]},${p[1]}:`; let [x, y] = p;
   for (let i = 2; i < p.length; i += 2) {
@@ -26,7 +27,8 @@ export const hasInk = (ink) => !!ink?.s?.length;
 // 쓴 풀이를 문제와 함께 다시 보여 주는 그림. html은 문제와 그림
 export function inkHtml(ink, html) {
   const w = Number(ink.w) || 600; const h = Number(ink.h) || 400;
-  return `<div class="inkview" data-w="${w}" data-h="${h}"><div class="inkpage" style="width:${w}px;height:${h}px">${html}<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="내가 쓴 풀이">${ink.s.map(unpack).map(({ c, p }) => `<path d="${curve(p)}" fill="none" stroke="${COLORS[c]}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`).join('')}</svg></div></div>`;
+  // v2: 화면 전체에 쓴 풀이. 문제 폭이 늘 같아서 화면을 돌려도 글씨와 그림이 어긋나지 않는다
+  return `<div class="inkview" data-w="${w}" data-h="${h}"><div class="inkpage ${ink.v === 2 ? 'p2' : ''}" style="width:${w}px;height:${h}px"><div class="prob">${html}</div><svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="내가 쓴 풀이">${ink.s.map(unpack).map(({ c, p }) => `<path d="${curve(p)}" fill="none" stroke="${COLORS[c]}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`).join('')}</svg></div></div>`;
 }
 export function fitInk(root, maxH = Infinity) {
   root.querySelectorAll('.inkview').forEach((v) => {
@@ -35,30 +37,34 @@ export function fitInk(root, maxH = Infinity) {
   });
 }
 // 저장 공간을 지킨다: 오래된 풀이부터 지운다
-export function trimInk(attempts, limit = 700000) {
+export function trimInk(attempts, limit = 1200000) {
   let sum = 0;
-  for (let i = attempts.length - 1; i >= 0; i--) { const a = attempts[i]; if (a.ink) { sum += a.ink.s.reduce((x, t) => x + t.length, 0); if (sum > limit) delete a.ink; } }
+  for (let i = attempts.length - 1; i >= 0; i--) for (const k of ['ink', 'ink2']) { const a = attempts[i]; if (a[k]) { sum += a[k].s.reduce((x, t) => x + t.length, 0); if (sum > limit) delete a[k]; } }
 }
 
 // zone: 문제 글과 그림이 든 상자. 그 위에 투명한 종이를 덮는다
 export function mountInk(zone, { ink, onChange, signal }) {
   const cv = document.createElement('canvas'); cv.className = 'ink'; cv.setAttribute('aria-label', '풀이 쓰는 곳'); const space = document.createElement('div'); space.className = 'space';
   const bar = document.createElement('div'); bar.className = 'inkbar'; bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', '필기 도구');
-  bar.innerHTML = '<button data-t="k" aria-label="파란 펜"><i style="background:#1d2f6f"></i></button><button data-t="r" aria-label="빨간 펜"><i style="background:#d23a1c"></i></button><button data-t="e">지우개</button><button data-t="undo">되돌리기</button><button data-t="clear">모두 지우기</button><button data-t="more">칸 늘리기</button>';
+  const tool1 = (t, name, ic, c = '') => `<button data-t="${t}" aria-label="${name}" title="${name}" ${c ? `style="color:${c}"` : ''}>${icon(ic)}</button>`;
+  bar.innerHTML = tool1('k', '파란 펜', 'pen', COLORS.k) + tool1('r', '빨간 펜', 'pen', COLORS.r) + tool1('e', '지우개', 'rub') + tool1('undo', '되돌리기', 'undo') + tool1('clear', '모두 지우기', 'trash') + tool1('more', '종이 늘리기', 'more');
   zone.before(bar); zone.append(space, cv);
-  const g = cv.getContext('2d'); let strokes = hasInk(ink) ? ink.s.map(unpack) : []; let tool = 'k'; let past = []; let cur = null; let pen = false; let W = 0; let H = 0; let baseW = ink?.w || 0;
-  if (ink?.h) space.style.height = `${Math.max(240, ink.space || 240)}px`;
+  const g = cv.getContext('2d'); let strokes = hasInk(ink) ? ink.s.map(unpack) : []; let tool = 'k'; let past = []; let cur = null; let pen = false; let grown = ink?.space || 0; let W = 0; let H = 0;
+  if (ink?.space) space.style.minHeight = `${ink.space}px`;
   const line = (s) => { g.strokeStyle = COLORS[s.c]; g.stroke(new Path2D(curve(s.p))); };
   const draw = () => { g.clearRect(0, 0, W, H); strokes.forEach(line); };
   const fit = () => {
     const r = window.devicePixelRatio || 1; const w = zone.clientWidth; const h = zone.clientHeight; if (!w || (w === W && h === H)) return;
-    // 태블릿을 돌리면 폭에 맞춰 글씨도 함께 줄이거나 늘린다
-    if (baseW && baseW !== w) { const k = w / baseW; strokes = strokes.map((s) => ({ ...s, p: s.p.map((v) => Math.round(v * k)) })); past = []; }
-    baseW = w; W = w; H = h; cv.width = w * r; cv.height = h * r; cv.style.width = `${w}px`; cv.style.height = `${h}px`; g.setTransform(r, 0, 0, r, 0, 0); g.lineWidth = 2.6; g.lineCap = 'round'; g.lineJoin = 'round'; draw();
+    W = w; H = h; cv.width = w * r; cv.height = h * r; cv.style.width = `${w}px`; cv.style.height = `${h}px`; g.setTransform(r, 0, 0, r, 0, 0); g.lineWidth = 2.6; g.lineCap = 'round'; g.lineJoin = 'round'; draw();
   };
-  const save = () => onChange(strokes.length ? { w: W, h: H, space: space.offsetHeight, s: strokes.map(pack) } : null);
+  const save = () => {
+    if (!strokes.length) { onChange(null); return; }
+    // 쓴 곳까지만 잘라 남긴다. 복습노트에서 빈 종이 없이 크게 보인다
+    let mx = 0; let my = 0; for (const s of strokes) for (let i = 0; i < s.p.length; i += 2) { mx = Math.max(mx, s.p[i]); my = Math.max(my, s.p[i + 1]); }
+    const p = zone.querySelector('.prob'); onChange({ v: 2, w: Math.max(580, mx + 20), h: Math.max(p ? p.offsetTop + p.offsetHeight + 12 : 200, my + 20), ...(grown ? { space: grown } : {}), s: strokes.map(pack) });
+  };
   const keep = () => { past.push([...strokes]); if (past.length > 50) past.shift(); };
-  const at = (e) => { const r = cv.getBoundingClientRect(); return [Math.round(Math.min(W, Math.max(0, e.clientX - r.left))), Math.round(Math.min(H, Math.max(0, e.clientY - r.top)))]; };
+  const at = (e) => { const r = cv.getBoundingClientRect(); const k = W / r.width || 1; return [Math.round(Math.min(W, Math.max(0, (e.clientX - r.left) * k))), Math.round(Math.min(H, Math.max(0, (e.clientY - r.top) * k)))]; }; // 줄여 보여 줄 때도 제자리에 써진다
   const rub = (x, y) => { const n = strokes.filter((s) => { for (let i = 0; i < s.p.length; i += 2) if (Math.hypot(s.p[i] - x, s.p[i + 1] - y) < 14) return false; return true; }); if (n.length !== strokes.length) { strokes = n; draw(); } };
   const pick = (t) => { tool = t; bar.querySelectorAll('[data-t]').forEach((b) => { if (['k', 'r', 'e'].includes(b.dataset.t)) b.setAttribute('aria-pressed', b.dataset.t === t); }); };
   cv.addEventListener('pointerdown', (e) => {
@@ -86,9 +92,10 @@ export function mountInk(zone, { ink, onChange, signal }) {
   bar.onclick = (e) => {
     const t = e.target.closest('[data-t]')?.dataset.t; if (!t) return;
     if (t === 'undo') { if (past.length) { strokes = past.pop(); draw(); save(); } } else if (t === 'clear') { if (strokes.length) { keep(); strokes = []; draw(); save(); } }
-    else if (t === 'more') { space.style.height = `${Math.min(1200, space.offsetHeight + 200)}px`; fit(); if (strokes.length) save(); } else pick(t);
+    else if (t === 'more') { grown = Math.min(1600, space.offsetHeight + 300); space.style.minHeight = `${grown}px`; fit(); if (strokes.length) save(); window.scrollBy({ top: 300, behavior: 'smooth' }); } else pick(t);
   };
   pick('k'); fit(); const ro = new ResizeObserver(fit); ro.observe(zone);
   const off = () => { ro.disconnect(); cv.remove(); space.remove(); bar.remove(); }; signal?.addEventListener('abort', () => ro.disconnect(), { once: true });
+  off.pick = pick;
   return off;
 }
